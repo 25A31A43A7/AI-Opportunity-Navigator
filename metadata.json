@@ -1,0 +1,6 @@
+{
+  "name": "AI Opportunity Navigator",
+  "description": "Multilingual AI government service, scholarship, job, internship, farmer assistance, and skill-gap navigation platform for Indian citizens.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
