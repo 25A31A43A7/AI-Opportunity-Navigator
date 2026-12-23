@@ -19,7 +19,7 @@ interface NavbarProps {
   language: LanguageCode;
   onLanguageChange: (lang: LanguageCode) => void;
   user: { email: string; displayName: string | null; role: string } | null;
-  onOpenAuth: () => void;
+  onOpenAuth: (mode?: 'login' | 'register') => void;
   onSignOut: () => void;
 }
 
@@ -138,16 +138,25 @@ export function Navbar({
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              aria-label={t.signIn}
-              title={t.signIn}
-              className="h-10 px-3.5 rounded-xl bg-[#0F2744] text-white inline-flex items-center gap-2 text-sm font-medium hover:bg-[#17365D] transition-colors cursor-pointer"
-            >
-              <UserRound className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t.signIn}</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenAuth('register')}
+                className="h-10 px-3.5 rounded-xl bg-[#F0FDFA] border border-[#0F766E]/40 text-[#0F766E] inline-flex items-center text-sm font-semibold hover:bg-[#CCFBF1]/60 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Register
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth('login')}
+                aria-label={t.signIn}
+                title={t.signIn}
+                className="h-10 px-3.5 rounded-xl bg-[#0F2744] text-white inline-flex items-center gap-2 text-sm font-medium hover:bg-[#17365D] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <UserRound className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t.signIn}</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -168,7 +177,7 @@ export function Navbar({
           </select>
           <button
             type="button"
-            onClick={() => (user ? handleNav('dashboard') : onOpenAuth())}
+            onClick={() => (user ? handleNav('dashboard') : onOpenAuth('login'))}
             aria-label={user ? t.profile : t.signIn}
             className="h-10 w-10 rounded-lg bg-[#0F2744] text-white inline-flex items-center justify-center"
           >
@@ -254,6 +263,30 @@ export function Navbar({
             >
               Admin Console
             </button>
+          )}
+          {!user && (
+            <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenAuth('register');
+                  setMobileOpen(false);
+                }}
+                className="min-h-[46px] rounded-xl bg-[#0F766E] text-white text-sm font-semibold"
+              >
+                Register
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenAuth('login');
+                  setMobileOpen(false);
+                }}
+                className="min-h-[46px] rounded-xl bg-[#0F2744] text-white text-sm font-semibold"
+              >
+                {t.signIn}
+              </button>
+            </div>
           )}
           {user && (
             <button

@@ -63,6 +63,11 @@ export default function App() {
   }, []);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const openAuth = (mode: 'login' | 'register' = 'login') => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  };
   const [selectedDetail, setSelectedDetail] = useState<{
     record: OpportunityRecord;
     evaluation?: EligibilityEvaluation;
@@ -266,7 +271,7 @@ export default function App() {
         language={language}
         onLanguageChange={setLanguage}
         user={user}
-        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenAuth={openAuth}
         onSignOut={() => void handleSignOut()}
       />
 
@@ -399,6 +404,7 @@ export default function App() {
 
       <AuthModal
         open={authModalOpen}
+        initialMode={authModalMode}
         onClose={() => setAuthModalOpen(false)}
         onGoogleSignIn={handleGoogleSignIn}
         onOtpSuccess={loadAccountBundle}

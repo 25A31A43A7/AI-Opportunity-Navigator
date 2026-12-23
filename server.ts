@@ -29,6 +29,7 @@ import {
   signOtpSessionToken,
   verifyOtpChallenge,
 } from './src/lib/otpAuth.ts';
+import { sendOtpSms } from './src/lib/sms.ts';
 import { optionalAuth, requireAdmin, requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import type {
   ChatMessage,
@@ -328,22 +329,60 @@ app.post('/api/assistant/chat', optionalAuth, async (req: AuthRequest, res: Resp
   }
 });
 
-// Demo OTP-based citizen login (returns generated 6-digit OTP on screen for hackathon demo)
-app.post('/api/auth/otp/request', (req: Request, res: Response) => {
-  const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier : '';
+// OTP-based citizen Register & Login (sends real SMS when gateway configured, else demo OTP on screen)
+app.post('/api/auth/otp/request', async (req: Request, res: Response) => {
+  const mobile =
+    typeof req.body?.mobile === 'string'
+      ? req.body.mobile
+      : typeof req.body?.identifier === 'string'
+      ? req.body.identifier
+      : '';
   const name = typeof req.body?.name === 'string' ? req.body.name : undefined;
-  const result = createOtpChallenge(identifier, name);
+  const email = typeof req.body?.email === 'string' ? req.body.email : undefined;
+  const mode: 'login' | 'register' = req.body?.mode === 'register' ? 'register' : 'login';
+
+  if (mode === 'register' && (!name || name.trim().length < 2)) {
+    res.status(400).json({ error: 'Please enter your full name to register.' });
+    return;
+  }
+
+  const result = createOtpChallenge(mobile, name, {
+    email,
+    mode,
+    requirePhone: true,
+  });
   if (!result.ok) {
     res.status(result.status).json({ error: result.error });
     return;
   }
+
+  const sms = await sendOtpSms(result.identifier, result.demoOtp);
+  if (sms.sent) {
+    res.json({
+      ok: true,
+      mode,
+      identifier: result.identifier,
+      maskedIdentifier: result.maskedIdentifier,
+      smsSent: true,
+      smsProvider: sms.provider,
+      expiresInSeconds: result.expiresInSeconds,
+      note: `OTP sent by SMS to ${result.maskedIdentifier}.`,
+    });
+    return;
+  }
+
   res.json({
     ok: true,
+    mode,
     identifier: result.identifier,
     maskedIdentifier: result.maskedIdentifier,
+    smsSent: false,
+    smsProvider: 'demo',
     demoOtp: result.demoOtp,
     expiresInSeconds: result.expiresInSeconds,
-    note: 'Demo mode: OTP is shown on screen. Production would send this by SMS or email.',
+    note:
+      sms.error ||
+      'Demo mode: Connect Twilio or Fast2SMS in Secrets to deliver real SMS. Showing OTP on screen for testing.',
   });
 });
 

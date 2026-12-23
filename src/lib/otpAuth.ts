@@ -18,6 +18,8 @@ interface OtpChallenge {
   createdAt: number;
   attempts: number;
   displayName?: string;
+  emailOverride?: string;
+  mode?: 'login' | 'register';
 }
 
 const challenges = new Map<string, OtpChallenge>();
@@ -80,11 +82,16 @@ export function normalizeIdentifier(raw: string): {
   };
 }
 
-export function createOtpChallenge(rawIdentifier: string, displayName?: string): {
+export function createOtpChallenge(
+  rawIdentifier: string,
+  displayName?: string,
+  options?: { email?: string; mode?: 'login' | 'register'; requirePhone?: boolean }
+): {
   ok: true;
   demoOtp: string;
   maskedIdentifier: string;
   identifier: string;
+  kind: 'phone' | 'email';
   expiresInSeconds: number;
 } | {
   ok: false;
@@ -97,8 +104,30 @@ export function createOtpChallenge(rawIdentifier: string, displayName?: string):
     return {
       ok: false,
       status: 400,
-      error: 'Enter a valid 10-digit Indian mobile number or email address.',
+      error: options?.requirePhone
+        ? 'Enter a valid 10-digit Indian mobile number.'
+        : 'Enter a valid 10-digit Indian mobile number or email address.',
     };
+  }
+  if (options?.requirePhone && parsed.kind !== 'phone') {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Enter a valid 10-digit Indian mobile number.',
+    };
+  }
+
+  let emailOverride: string | undefined;
+  if (options?.email && options.email.trim()) {
+    const cleanEmail = options.email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 120) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Enter a valid email address or leave it blank.',
+      };
+    }
+    emailOverride = cleanEmail;
   }
 
   const existing = challenges.get(parsed.normalized);
@@ -121,6 +150,8 @@ export function createOtpChallenge(rawIdentifier: string, displayName?: string):
     createdAt: now,
     attempts: 0,
     displayName: displayName?.trim().slice(0, 80) || undefined,
+    emailOverride,
+    mode: options?.mode ?? 'login',
   });
 
   return {
@@ -128,6 +159,7 @@ export function createOtpChallenge(rawIdentifier: string, displayName?: string):
     demoOtp: otp,
     maskedIdentifier: parsed.masked,
     identifier: parsed.normalized,
+    kind: parsed.kind,
     expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
   };
 }
@@ -181,12 +213,13 @@ export function verifyOtpChallenge(rawIdentifier: string, rawOtp: string): {
 
   const displayName =
     challenge.displayName || (parsed.kind === 'phone' ? `Citizen ${parsed.normalized.slice(-4)}` : undefined);
+  const finalEmail = challenge.emailOverride || parsed.email;
   challenges.delete(parsed.normalized);
 
   return {
     ok: true,
     uid: parsed.uid,
-    email: parsed.email,
+    email: finalEmail,
     displayName,
   };
 }
