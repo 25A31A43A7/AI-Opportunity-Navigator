@@ -2,9 +2,10 @@ import type { PageRoute } from './Navbar';
 
 interface FooterProps {
   onNavigate: (page: PageRoute) => void;
+  isSignedIn?: boolean;
 }
 
-export function Footer({ onNavigate }: FooterProps) {
+export function Footer({ onNavigate, isSignedIn = true }: FooterProps) {
   const go = (page: PageRoute) => {
     onNavigate(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -23,24 +24,30 @@ export function Footer({ onNavigate }: FooterProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-medium">
-          <button type="button" onClick={() => go('services')} className="hover:text-[#0F766E] cursor-pointer">
-            Services
-          </button>
-          <button type="button" onClick={() => go('farmer')} className="hover:text-[#0F766E] cursor-pointer">
-            Farmer Help
-          </button>
-          <button type="button" onClick={() => go('opportunities')} className="hover:text-[#0F766E] cursor-pointer">
-            Opportunities
-          </button>
-          <button type="button" onClick={() => go('skills')} className="hover:text-[#0F766E] cursor-pointer">
-            Skills
-          </button>
+          {isSignedIn && (
+            <>
+              <button type="button" onClick={() => go('services')} className="hover:text-[#0F766E] cursor-pointer">
+                Services
+              </button>
+              <button type="button" onClick={() => go('farmer')} className="hover:text-[#0F766E] cursor-pointer">
+                Farmer Help
+              </button>
+              <button type="button" onClick={() => go('opportunities')} className="hover:text-[#0F766E] cursor-pointer">
+                Opportunities
+              </button>
+              <button type="button" onClick={() => go('skills')} className="hover:text-[#0F766E] cursor-pointer">
+                Skills
+              </button>
+            </>
+          )}
           <button type="button" onClick={() => go('about')} className="hover:text-[#0F766E] cursor-pointer">
             Help &amp; Privacy
           </button>
-          <a href="https://www.myscheme.gov.in" target="_blank" rel="noopener noreferrer" className="text-[#0F766E] hover:underline">
-            myScheme.gov.in
-          </a>
+          {isSignedIn && (
+            <a href="https://www.myscheme.gov.in" target="_blank" rel="noopener noreferrer" className="text-[#0F766E] hover:underline">
+              myScheme.gov.in
+            </a>
+          )}
         </div>
       </div>
     </footer>

@@ -137,7 +137,7 @@ export function Navbar({
                 <LogOut className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
-          ) : (
+          ) : activePage === 'about' ? (
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -157,7 +157,7 @@ export function Navbar({
                 <span>{t.signIn}</span>
               </button>
             </div>
-          )}
+          ) : null}
         </div>
 
         {/* Mobile compact bar */}
@@ -175,28 +175,51 @@ export function Navbar({
             <option value="te">తె</option>
             <option value="hi">हि</option>
           </select>
-          <button
-            type="button"
-            onClick={() => (user ? handleNav('dashboard') : onOpenAuth('login'))}
-            aria-label={user ? t.profile : t.signIn}
-            className="h-10 w-10 rounded-lg bg-[#0F2744] text-white inline-flex items-center justify-center"
-          >
-            <UserRound className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={mobileOpen}
-            className="h-10 w-10 rounded-lg text-[#0F2744] border border-slate-200 hover:bg-slate-100 inline-flex items-center justify-center"
-          >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+          {user ? (
+            <>
+              <button
+                type="button"
+                onClick={() => handleNav('dashboard')}
+                aria-label={t.profile}
+                className="h-10 w-10 rounded-lg bg-[#0F2744] text-white inline-flex items-center justify-center"
+              >
+                <UserRound className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileOpen((prev) => !prev)}
+                aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+                aria-expanded={mobileOpen}
+                className="h-10 w-10 rounded-lg text-[#0F2744] border border-slate-200 hover:bg-slate-100 inline-flex items-center justify-center"
+              >
+                {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleNav(activePage === 'about' ? 'home' : 'about')}
+              aria-label={activePage === 'about' ? t.signIn : t.help}
+              className="h-10 px-3 rounded-lg text-xs font-semibold text-[#0F2744] border border-slate-200 hover:bg-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              {activePage === 'about' ? (
+                <>
+                  <UserRound className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
+                  <span>{t.signIn}</span>
+                </>
+              ) : (
+                <>
+                  <HelpCircle className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
+                  <span>{t.help}</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Simple navigation strip on desktop (hidden on home for ultra-clean focus, visible on inner pages) */}
-      {activePage !== 'home' && (
+      {/* Simple navigation strip on desktop (visible only when signed in on inner pages) */}
+      {user && activePage !== 'home' && (
         <nav
           aria-label="Primary"
           className="hidden sm:block border-t border-slate-100 bg-[#FAFBFC]"
@@ -228,8 +251,8 @@ export function Navbar({
         </nav>
       )}
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
+      {/* Mobile Drawer (only when signed in) */}
+      {user && mobileOpen && (
         <div className="sm:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1.5">
           {(
             [

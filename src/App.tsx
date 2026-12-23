@@ -12,7 +12,8 @@ import { OpportunitiesView } from './components/OpportunitiesView';
 import { ServiceDetailModal } from './components/ServiceDetailModal';
 import { ServicesView } from './components/ServicesView';
 import { SkillNavigatorView } from './components/SkillNavigatorView';
-import { auth, authFetch, getOtpToken, logOut, signInWithGoogle } from './lib/firebase';
+import { WelcomeView } from './components/WelcomeView';
+import { auth, authFetch, clearOtpToken, getOtpToken, logOut, signInWithGoogle } from './lib/firebase';
 import {
   EMPTY_PROFILE,
   type CategoryId,
@@ -37,6 +38,7 @@ export default function App() {
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   const [user, setUser] = useState<{ email: string; displayName: string | null; role: string } | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
   const [profile, setProfile] = useState<CitizenProfile>(EMPTY_PROFILE);
   const [savedIds, setSavedIds] = useState<number[]>([]);
   const [confirmedPortalKeys, setConfirmedPortalKeys] = useState<string[]>(() => {
@@ -66,6 +68,11 @@ export default function App() {
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const openAuth = (mode: 'login' | 'register' = 'login') => {
     setAuthModalMode(mode);
+    if (!user) {
+      setPage('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     setAuthModalOpen(true);
   };
   const [selectedDetail, setSelectedDetail] = useState<{
@@ -73,23 +80,28 @@ export default function App() {
     evaluation?: EligibilityEvaluation;
   } | null>(null);
 
+  const loadLanguages = useCallback(async () => {
+    try {
+      const langRes = await fetch('/api/languages');
+      if (langRes.ok) {
+        const langData = await langRes.json();
+        setLanguages(langData.languages ?? []);
+      }
+    } catch {
+      // Fall back to default language list in AboutView
+    }
+  }, []);
+
   const loadCatalog = useCallback(async () => {
     setCatalogLoading(true);
     setCatalogError(null);
     try {
-      const [oppRes, langRes] = await Promise.all([
-        fetch('/api/opportunities'),
-        fetch('/api/languages'),
-      ]);
+      const oppRes = await fetch('/api/opportunities');
       if (!oppRes.ok) {
         throw new Error('Unable to load government services catalog.');
       }
       const oppData = await oppRes.json();
       setRecords(oppData.opportunities ?? []);
-      if (langRes.ok) {
-        const langData = await langRes.json();
-        setLanguages(langData.languages ?? []);
-      }
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : 'Network error loading catalog.');
     } finally {
@@ -100,7 +112,12 @@ export default function App() {
   const loadAccountBundle = useCallback(async () => {
     try {
       const res = await authFetch('/api/me');
-      if (!res.ok) return;
+      if (!res.ok) {
+        if (res.status === 401 && getOtpToken()) {
+          clearOtpToken();
+        }
+        return false;
+      }
       const data = await res.json();
       setUser(data.user);
       if (data.profile) {
@@ -116,31 +133,51 @@ export default function App() {
       setSavedIds(Array.isArray(data.savedIds) ? data.savedIds : []);
       setRoadmapProgress(data.roadmapProgress ?? {});
       setConversations(Array.isArray(data.conversations) ? data.conversations : []);
+      return true;
     } catch {
-      // Guest fallback
+      return false;
     }
   }, []);
 
   useEffect(() => {
-    void loadCatalog();
-  }, [loadCatalog]);
+    void loadLanguages();
+  }, [loadLanguages]);
 
   useEffect(() => {
-    if (getOtpToken()) {
-      void loadAccountBundle();
+    if (user) {
+      void loadCatalog();
+    } else {
+      setRecords([]);
+      setCatalogLoading(false);
+      setCatalogError(null);
     }
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      if (firebaseUser) {
-        void loadAccountBundle();
-      } else if (!getOtpToken()) {
+  }, [user, loadCatalog]);
+
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser || getOtpToken()) {
+        await loadAccountBundle();
+      } else if (active) {
         setUser(null);
         setConversations([]);
       }
+      if (active) {
+        setAuthChecking(false);
+      }
     });
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [loadAccountBundle]);
 
   const handleNavigate = (nextPage: PageRoute, category?: CategoryId) => {
+    if (!user && nextPage !== 'about' && nextPage !== 'home') {
+      setPage('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     if (category) {
       setServiceInitialCategory(category);
     } else if (nextPage === 'services' && !category) {
@@ -156,6 +193,11 @@ export default function App() {
   const handleOpenOpportunityFilter = (
     filter: 'ALL' | 'education' | 'jobs' | 'internships' | 'skills'
   ) => {
+    if (!user) {
+      setPage('home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     setOppInitialFilter(filter);
     setPage('opportunities');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -164,14 +206,19 @@ export default function App() {
   const handleGoogleSignIn = async () => {
     await signInWithGoogle();
     await loadAccountBundle();
+    setPage('home');
   };
 
   const handleSignOut = async () => {
     await logOut();
     setUser(null);
+    setProfile(EMPTY_PROFILE);
+    setRecords([]);
     setConversations([]);
     setSavedIds([]);
     setRoadmapProgress({});
+    setSelectedDetail(null);
+    setPage('home');
   };
 
   const handleSaveProfile = async (updated: CitizenProfile) => {
@@ -276,138 +323,168 @@ export default function App() {
       />
 
       <main className="flex-1">
-        {catalogError && (
-          <div className="max-w-[1040px] mx-auto px-4 sm:px-6 pt-6">
-            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800 flex items-center justify-between gap-4">
-              <span>{catalogError}</span>
-              <button
-                type="button"
-                onClick={() => void loadCatalog()}
-                className="text-xs font-semibold underline cursor-pointer"
-              >
-                Retry
-              </button>
-            </div>
+        {authChecking ? (
+          <div className="max-w-[1120px] mx-auto px-4 sm:px-6 py-20 flex items-center justify-center">
+            <div className="text-sm font-medium text-slate-500">Loading AI Opportunity Navigator…</div>
           </div>
-        )}
+        ) : !user ? (
+          page === 'about' ? (
+            <AboutView
+              languages={languages}
+              showOfficialPortals={false}
+              onBackToSignIn={() => handleNavigate('home')}
+            />
+          ) : (
+            <WelcomeView
+              language={language}
+              initialMode={authModalMode}
+              onGoogleSignIn={handleGoogleSignIn}
+              onOtpSuccess={async () => {
+                await loadAccountBundle();
+                setPage('home');
+              }}
+            />
+          )
+        ) : (
+          <>
+            {catalogError && (
+              <div className="max-w-[1040px] mx-auto px-4 sm:px-6 pt-6">
+                <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800 flex items-center justify-between gap-4">
+                  <span>{catalogError}</span>
+                  <button
+                    type="button"
+                    onClick={() => void loadCatalog()}
+                    className="text-xs font-semibold underline cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              </div>
+            )}
 
-        {page === 'home' && (
-          <HomeView
-            language={language}
-            onLanguageChange={setLanguage}
-            profile={profile}
-            onNavigate={handleNavigate}
-            onOpenOpportunityFilter={handleOpenOpportunityFilter}
-            onSelectRecord={(rec) => setSelectedDetail({ record: rec })}
-            confirmedPortalKeys={confirmedPortalKeys}
-            onTogglePortalConfirmed={handleTogglePortalConfirmed}
-            onConversationSaved={() => {
-              if (user) void loadAccountBundle();
-            }}
-          />
-        )}
+            {page === 'home' && (
+              <HomeView
+                language={language}
+                onLanguageChange={setLanguage}
+                profile={profile}
+                onNavigate={handleNavigate}
+                onOpenOpportunityFilter={handleOpenOpportunityFilter}
+                onSelectRecord={(rec) => setSelectedDetail({ record: rec })}
+                confirmedPortalKeys={confirmedPortalKeys}
+                onTogglePortalConfirmed={handleTogglePortalConfirmed}
+                onConversationSaved={() => {
+                  if (user) void loadAccountBundle();
+                }}
+              />
+            )}
 
-        {page === 'services' && (
-          <ServicesView
-            records={records}
-            loading={catalogLoading}
-            language={language}
-            initialCategory={serviceInitialCategory}
-            savedIds={savedIds}
-            confirmedPortalKeys={confirmedPortalKeys}
-            onTogglePortalConfirmed={handleTogglePortalConfirmed}
-            onToggleSave={(r) => void handleToggleSave(r)}
-            onSelectRecord={(rec) => setSelectedDetail({ record: rec })}
-            onOpenFarmerModule={() => handleNavigate('farmer')}
-          />
-        )}
+            {page === 'services' && (
+              <ServicesView
+                records={records}
+                loading={catalogLoading}
+                language={language}
+                initialCategory={serviceInitialCategory}
+                savedIds={savedIds}
+                confirmedPortalKeys={confirmedPortalKeys}
+                onTogglePortalConfirmed={handleTogglePortalConfirmed}
+                onToggleSave={(r) => void handleToggleSave(r)}
+                onSelectRecord={(rec) => setSelectedDetail({ record: rec })}
+                onOpenFarmerModule={() => handleNavigate('farmer')}
+              />
+            )}
 
-        {page === 'farmer' && (
-          <FarmerAssistantView
-            language={language}
-            confirmedPortalKeys={confirmedPortalKeys}
-            onTogglePortalConfirmed={handleTogglePortalConfirmed}
-            onBack={() => handleNavigate('home')}
-          />
-        )}
+            {page === 'farmer' && (
+              <FarmerAssistantView
+                language={language}
+                confirmedPortalKeys={confirmedPortalKeys}
+                onTogglePortalConfirmed={handleTogglePortalConfirmed}
+                onBack={() => handleNavigate('home')}
+              />
+            )}
 
-        {page === 'opportunities' && (
-          <OpportunitiesView
-            key={oppInitialFilter}
-            records={records}
-            profile={profile}
-            initialCategory={oppInitialFilter}
-            onUpdateProfile={setProfile}
-            onSaveProfile={handleSaveProfile}
-            savedIds={savedIds}
-            confirmedPortalKeys={confirmedPortalKeys}
-            onTogglePortalConfirmed={handleTogglePortalConfirmed}
-            onToggleSave={(r) => void handleToggleSave(r)}
-            onSelectRecord={(record, evaluation) => setSelectedDetail({ record, evaluation })}
-            onOpenSkillGap={handleOpenSkillGap}
-            isSignedIn={Boolean(user)}
-          />
-        )}
+            {page === 'opportunities' && (
+              <OpportunitiesView
+                key={oppInitialFilter}
+                records={records}
+                profile={profile}
+                initialCategory={oppInitialFilter}
+                onUpdateProfile={setProfile}
+                onSaveProfile={handleSaveProfile}
+                savedIds={savedIds}
+                confirmedPortalKeys={confirmedPortalKeys}
+                onTogglePortalConfirmed={handleTogglePortalConfirmed}
+                onToggleSave={(r) => void handleToggleSave(r)}
+                onSelectRecord={(record, evaluation) => setSelectedDetail({ record, evaluation })}
+                onOpenSkillGap={handleOpenSkillGap}
+                isSignedIn={Boolean(user)}
+              />
+            )}
 
-        {page === 'skills' && (
-          <SkillNavigatorView
-            records={records}
-            profile={profile}
-            initialRecordId={skillInitialRecordId}
-            roadmapProgress={roadmapProgress}
-            onToggleRoadmapStep={(id, done) => void handleToggleRoadmapStep(id, done)}
-            onLoadDemoStudent={handleLoadDemoStudent}
-          />
-        )}
+            {page === 'skills' && (
+              <SkillNavigatorView
+                records={records}
+                profile={profile}
+                initialRecordId={skillInitialRecordId}
+                roadmapProgress={roadmapProgress}
+                onToggleRoadmapStep={(id, done) => void handleToggleRoadmapStep(id, done)}
+                onLoadDemoStudent={handleLoadDemoStudent}
+              />
+            )}
 
-        {page === 'dashboard' && (
-          <DashboardView
-            user={user}
-            profile={profile}
-            records={records}
-            savedIds={savedIds}
-            confirmedPortalKeys={confirmedPortalKeys}
-            onTogglePortalConfirmed={handleTogglePortalConfirmed}
-            roadmapProgress={roadmapProgress}
-            conversations={conversations}
-            onDeleteConversation={(id) => void handleDeleteConversation(id)}
-            onSelectRecord={(rec) => setSelectedDetail({ record: rec })}
-            onNavigate={(p) => handleNavigate(p)}
-            onOpenAuth={() => setAuthModalOpen(true)}
-          />
-        )}
+            {page === 'dashboard' && (
+              <DashboardView
+                user={user}
+                profile={profile}
+                records={records}
+                savedIds={savedIds}
+                confirmedPortalKeys={confirmedPortalKeys}
+                onTogglePortalConfirmed={handleTogglePortalConfirmed}
+                roadmapProgress={roadmapProgress}
+                conversations={conversations}
+                onDeleteConversation={(id) => void handleDeleteConversation(id)}
+                onSelectRecord={(rec) => setSelectedDetail({ record: rec })}
+                onNavigate={(p) => handleNavigate(p)}
+                onOpenAuth={() => setAuthModalOpen(true)}
+              />
+            )}
 
-        {page === 'admin' && (
-          <AdminView
-            user={user}
-            onOpenAuth={() => setAuthModalOpen(true)}
-            onCatalogChanged={() => void loadCatalog()}
-          />
-        )}
+            {page === 'admin' && (
+              <AdminView
+                user={user}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onCatalogChanged={() => void loadCatalog()}
+              />
+            )}
 
-        {page === 'about' && <AboutView languages={languages} />}
+            {page === 'about' && <AboutView languages={languages} showOfficialPortals={true} />}
+          </>
+        )}
       </main>
 
-      <Footer onNavigate={(p) => handleNavigate(p)} />
+      <Footer onNavigate={(p) => handleNavigate(p)} isSignedIn={Boolean(user)} />
 
-      <ServiceDetailModal
-        record={selectedDetail?.record ?? null}
-        evaluation={selectedDetail?.evaluation}
-        language={language}
-        isSaved={selectedDetail ? savedIds.includes(selectedDetail.record.id) : false}
-        portalConfirmed={selectedDetail ? confirmedPortalKeys.includes(`opp-${selectedDetail.record.id}`) : false}
-        onTogglePortalConfirmed={handleTogglePortalConfirmed}
-        onToggleSave={(r) => void handleToggleSave(r)}
-        onClose={() => setSelectedDetail(null)}
-        onOpenSkillGap={handleOpenSkillGap}
-      />
+      {user && (
+        <ServiceDetailModal
+          record={selectedDetail?.record ?? null}
+          evaluation={selectedDetail?.evaluation}
+          language={language}
+          isSaved={selectedDetail ? savedIds.includes(selectedDetail.record.id) : false}
+          portalConfirmed={selectedDetail ? confirmedPortalKeys.includes(`opp-${selectedDetail.record.id}`) : false}
+          onTogglePortalConfirmed={handleTogglePortalConfirmed}
+          onToggleSave={(r) => void handleToggleSave(r)}
+          onClose={() => setSelectedDetail(null)}
+          onOpenSkillGap={handleOpenSkillGap}
+        />
+      )}
 
       <AuthModal
         open={authModalOpen}
         initialMode={authModalMode}
         onClose={() => setAuthModalOpen(false)}
         onGoogleSignIn={handleGoogleSignIn}
-        onOtpSuccess={loadAccountBundle}
+        onOtpSuccess={async () => {
+          await loadAccountBundle();
+        }}
       />
     </div>
   );

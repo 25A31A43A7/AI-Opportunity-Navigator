@@ -1,11 +1,17 @@
-import { Globe, ShieldCheck, CheckCircle2, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Globe, ShieldCheck, CheckCircle2, ExternalLink } from 'lucide-react';
 import type { LanguageConfig } from '../lib/types';
 
 interface AboutViewProps {
   languages: LanguageConfig[];
+  showOfficialPortals?: boolean;
+  onBackToSignIn?: () => void;
 }
 
-export function AboutView({ languages }: AboutViewProps) {
+export function AboutView({
+  languages,
+  showOfficialPortals = true,
+  onBackToSignIn,
+}: AboutViewProps) {
   const langs =
     languages.length > 0
       ? languages
@@ -18,6 +24,16 @@ export function AboutView({ languages }: AboutViewProps) {
 
   return (
     <div className="max-w-[820px] mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
+      {onBackToSignIn && (
+        <button
+          type="button"
+          onClick={onBackToSignIn}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F766E] hover:underline cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          Back to Sign In
+        </button>
+      )}
       <div className="space-y-2">
         <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#0F2744]">
           Help &amp; Privacy
@@ -75,31 +91,33 @@ export function AboutView({ languages }: AboutViewProps) {
         </div>
       </section>
 
-      <section className="bg-[#F3F6F9] border border-slate-200 rounded-2xl p-5 space-y-3">
-        <h2 className="font-display font-bold text-base text-[#0F2744]">Official Portals</h2>
-        <p className="text-xs text-slate-600">
-          This demo links directly to official websites. Always apply only on government portals.
-        </p>
-        <div className="flex flex-wrap gap-3 text-sm font-semibold text-[#0F766E]">
-          {[
-            { label: 'myScheme', url: 'https://www.myscheme.gov.in' },
-            { label: 'UMANG', url: 'https://www.umang.gov.in' },
-            { label: 'PMFBY', url: 'https://pmfby.gov.in' },
-            { label: 'BHASHINI', url: 'https://bhashini.gov.in' },
-          ].map((p) => (
-            <a
-              key={p.label}
-              href={p.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 inline-flex items-center gap-1.5 hover:border-[#0F766E]"
-            >
-              {p.label}
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-            </a>
-          ))}
-        </div>
-      </section>
+      {showOfficialPortals && (
+        <section className="bg-[#F3F6F9] border border-slate-200 rounded-2xl p-5 space-y-3">
+          <h2 className="font-display font-bold text-base text-[#0F2744]">Official Portals</h2>
+          <p className="text-xs text-slate-600">
+            This demo links directly to official websites. Always apply only on government portals.
+          </p>
+          <div className="flex flex-wrap gap-3 text-sm font-semibold text-[#0F766E]">
+            {[
+              { label: 'myScheme', url: 'https://www.myscheme.gov.in' },
+              { label: 'UMANG', url: 'https://www.umang.gov.in' },
+              { label: 'PMFBY', url: 'https://pmfby.gov.in' },
+              { label: 'BHASHINI', url: 'https://bhashini.gov.in' },
+            ].map((p) => (
+              <a
+                key={p.label}
+                href={p.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 inline-flex items-center gap-1.5 hover:border-[#0F766E]"
+              >
+                {p.label}
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
